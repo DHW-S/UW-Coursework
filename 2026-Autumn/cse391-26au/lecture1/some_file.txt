@@ -1,0 +1,3 @@
+This is a file with some contents
+This is the second line
+This is the third line of contents

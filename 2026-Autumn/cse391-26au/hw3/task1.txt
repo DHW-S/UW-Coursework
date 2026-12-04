@@ -1,0 +1,7 @@
+# Write your answers to task 1 below.
+# Do NOT remove or modify the question numbers.
+# Each answer should be kept on a single line.
+
+1.5dd
+2.P
+3.8yy
