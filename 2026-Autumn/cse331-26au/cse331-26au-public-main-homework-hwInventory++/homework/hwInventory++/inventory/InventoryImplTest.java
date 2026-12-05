@@ -15,4 +15,20 @@ import static org.junit.jupiter.api.Assertions.*;
 public class InventoryImplTest {
 
     // (Optional) put implementation-specific tests here for your own use.
+    @Test
+    public void testIllegalArgumentExceptions() {
+    Inventory inv = new InventoryImpl();
+    inv.addShipment("a", 3);
+    //check addShipment
+    assertThrows(IllegalArgumentException.class, () -> inv.addShipment(null, 5));
+    assertThrows(IllegalArgumentException.class, () -> inv.addShipment("a", -5));
+
+    //check addPurchase
+    assertThrows(IllegalArgumentException.class, () -> inv.addPurchase(null, 5));
+    assertThrows(IllegalArgumentException.class, () -> inv.addPurchase("a", -5));
+
+    assertThrows(IllegalArgumentException.class, () -> inv.getItemQuantity(null));
+    assertThrows(IllegalArgumentException.class, () -> inv.getItemHistory(null));
+    assertThrows(IllegalArgumentException.class, () -> inv.getItemSummary(null));
+    }
 }
