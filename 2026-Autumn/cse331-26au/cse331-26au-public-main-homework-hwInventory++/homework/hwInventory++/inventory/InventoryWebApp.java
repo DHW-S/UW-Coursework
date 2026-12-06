@@ -3,6 +3,8 @@ package inventory;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import inventory.Inventory.NotEnoughQuantityException;
+
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -14,6 +16,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 // A demo web app.
 //
@@ -32,11 +35,12 @@ import java.util.Map;
 //   GET  /index.js       sends the JavaScript from static/index.js
 //   GET  /style.css      sends the styles from static/style.css
 //   GET  /api/state      returns the counter and the step as JSON
-//   GET  /api/value      query parameter n; returns what is known about one value
-//   POST /api/inc        adds the step to the counter and returns the state
-//   POST /api/dec        subtracts the step from the counter and returns the state
-//   POST /api/settings   field step; saves the step
-//   POST /api/goto       field value; sets the counter to a value it has had
+//   GET  /api/item       returns all the details of an item
+//   GET  /api/transaction      query parameter n; returns what is known about one value
+//   POST /api/shipment       adds the step to the counter and returns the state
+//   POST /api/purchase        subtracts the step from the counter and returns the state
+//   POST /api/rename   field step; saves the step
+//   POST /api/correct       field value; sets the counter to a value it has had
 //
 // Every /api response has a "status" of SUCCESS or ERROR and a "message" to show
 // the user. An ERROR comes with an HTTP error status, and leaves the state
@@ -45,12 +49,8 @@ import java.util.Map;
 // Read this file together with static/index.html and static/index.js. Once you
 // understand how they fit together, replace them with your real app.
 public class InventoryWebApp {
-  // The state of the demo. Your app will keep an Inventory here instead.
-  private int count = 0;
-  private int step = 1;
-  // Each value the counter has had, in the order it first had it, and how many
-  // times it has had it.
-  private final Map<Integer, Integer> timesSeen = new LinkedHashMap<>();
+  //inventory implementation
+  private final Inventory<String> inventory = new InventoryImpl<>();
 
   public static void main(String[] args) throws IOException {
     InventoryWebApp app = new InventoryWebApp();
@@ -74,28 +74,28 @@ public class InventoryWebApp {
     } else if (method.equals("GET") && path.equals("/style.css")) {
       send(exchange, 200, "text/css",
           Files.readAllBytes(Path.of("static/style.css")));
-    } else if (path.equals("/api/state") || path.equals("/api/value")) {
+    } else if (path.equals("/api/state") || path.equals("/api/item") || path.equals("/api/transaction")) {
       if (method.equals("GET")) {
         handleView(exchange, path);
       } else {
-        sendText(exchange, 405, "text/plain", "Method Not Allowed");
+        sendJson(exchange, 405, errorJson("Method Not Allowed"));
       }
-    } else if (path.equals("/api/inc") || path.equals("/api/dec")
-        || path.equals("/api/settings") || path.equals("/api/goto")) {
+    } else if (path.equals("/api/shipment") || path.equals("/api/purchase")
+        || path.equals("/api/rename") || path.equals("/api/correct")) {
       if (method.equals("POST")) {
         handleUpdate(exchange, path);
       } else {
-        sendText(exchange, 405, "text/plain", "Method Not Allowed");
+        sendJson(exchange, 405, errorJson("Method Not Allowed"));
       }
     } else if (path.equals("/") || path.equals("/index.html")
         || path.equals("/index.js") || path.equals("/style.css")) {
-      sendText(exchange, 405, "text/plain", "Method Not Allowed");
+      sendJson(exchange, 405, errorJson("Method Not Allowed"));
     } else {
-      sendText(exchange, 404, "text/plain", "Not Found");
+      sendJson(exchange, 404, errorJson("Not Found"));
     }
   }
 
-  // Answers one of the two GET requests, which only read the state. The value
+  // Answers one of the three GET requests, which only read the state. The value
   // page's request says which value it wants in the URL, as a query parameter,
   // such as /api/value?n=4, because a GET has no body.
   private void handleView(HttpExchange exchange, String path) throws IOException {
@@ -103,16 +103,25 @@ public class InventoryWebApp {
       Map<String, String> query = parseParams(exchange.getRequestURI().getRawQuery());
       if (path.equals("/api/state")) {
         sendJson(exchange, 200, stateJson(""));
-      } else {
-        int value = requireInt(query, "n");
-        if (!timesSeen.containsKey(value)) {
-          sendJson(exchange, 404, errorJson("The counter has not had the value " + value + "."));
-        } else {
-          sendJson(exchange, 200, valueJson(value));
+      } else if (path.equals("/api/item")) {
+        String item = query.getOrDefault("name", "");
+        if (item.isBlank()) {
+          throw new IllegalArgumentException("Item name required!");
         }
+        sendJson(exchange, 200, itemJson(item));
+      } else {
+        int index = requireInt(query, "index");
+        if (index < 0 || index >= inventory.getFullHistorySize()) {
+          throw new IndexOutOfBoundsException("Transaction indeex out of bounds");
+        }
+        sendJson(exchange, 200, transactionJson(index));
       }
     } catch (IllegalArgumentException e) {
       sendJson(exchange, 400, errorJson(e.getMessage()));
+    } catch (IndexOutOfBoundsException e) {
+      sendJson(exchange, 404, errorJson(e.getMessage()));
+    } catch (NoSuchElementException e) {
+      sendJson(exchange, 404, errorJson(e.getMessage()));
     }
   }
 
@@ -124,41 +133,67 @@ public class InventoryWebApp {
     try {
       Map<String, String> form = parseParams(
           new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-      if (path.equals("/api/inc")) {
-        moveTo(count + step);
-        message = "Incremented by " + step + ".";
-      } else if (path.equals("/api/dec")) {
-        moveTo(count - step);
-        message = "Decremented by " + step + ".";
-      } else if (path.equals("/api/settings")) {
-        int newStep = requireInt(form, "step");
-        if (newStep < 1 || newStep > 100) {
-          throw new IllegalArgumentException("step must be between 1 and 100.");
+      if (path.equals("/api/shipment")) {
+        String item = form.getOrDefault("item", "");
+        if (item.isBlank()) {
+          throw new IllegalArgumentException("Item name required!");
         }
-        step = newStep;
-        message = "Settings saved.";
+        int quantity = requireInt(form, "quantity");
+        if (quantity <= 0) {
+          throw new IllegalArgumentException("Quantity must be strictly positive.");
+        }
+
+        inventory.addShipment(item, quantity);
+        message = "Shipment of "+item+": "+quantity;
+      } else if (path.equals("/api/purchase")) {
+        String item = form.getOrDefault("item", "");
+        if (item.isBlank()) {
+          throw new IllegalArgumentException("Item name required!");
+        }
+        int quantity = requireInt(form, "quantity");
+        if (quantity <= 0) {
+          throw new IllegalArgumentException("Quantity must be strictly positive.");
+        }
+
+        inventory.addPurchase(item, quantity);
+        message = "Purchase of "+item+": "+quantity;
+      } else if (path.equals("/api/rename")) {
+        String oldItem = form.getOrDefault("oldItem", "");
+        String newItem = form.getOrDefault("newItem", "");
+        if (oldItem.isBlank()) {
+          throw new IllegalArgumentException("Old Item name required!");
+        }
+        if (newItem.isBlank()) {
+          throw new IllegalArgumentException("New Item name required!");
+        }
+
+        inventory.renameItem(oldItem, newItem);
+        message = "Old Item: "+oldItem+" -> "+"New Item: "+newItem;
       } else {
-        // The page sends the value it is showing, so the user does not
-        // have to type it. Only a value the counter has had is allowed.
-        int value = requireInt(form, "value");
-        if (!timesSeen.containsKey(value)) {
-          throw new IllegalArgumentException(
-              "The counter has not had the value " + value + ".");
+        // for /api/correct
+        int index = requireInt(form, "index");
+        int quantity = requireInt(form, "quantity");
+        if (quantity <= 0) {
+          throw new IllegalArgumentException("Quantity must be strictly positive.");
         }
-        moveTo(value);
-        message = "Count set to " + value + ".";
+
+        inventory.correctTransactionQuantity(index, quantity);
+        message = "Corrected item's quantity at index "+index+" to "+quantity;
       }
     } catch (IllegalArgumentException e) {
       sendJson(exchange, 400, errorJson(e.getMessage()));
       return;
+    } catch (NoSuchElementException e) {
+      sendJson(exchange, 404, errorJson(e.getMessage()));
+      return;
+    } catch (NotEnoughQuantityException e) {
+      sendJson(exchange, 400, errorJson(e.getMessage()));
+      return;
+    } catch (IndexOutOfBoundsException e) {
+      sendJson(exchange, 404, errorJson(e.getMessage()));
+      return;
     }
     sendJson(exchange, 200, stateJson(message));
-  }
-
-  // Sets the counter, and remembers that it has had this value once more.
-  private void moveTo(int newCount) {
-    count = newCount;
-    timesSeen.merge(count, 1, Integer::sum);
   }
 
   // Splits URL-encoded parameters, such as "a=1&b=2", which is how both a form
@@ -189,22 +224,70 @@ public class InventoryWebApp {
 
   // The counter page: the count, the step, and every value seen.
   private String stateJson(String message) {
-    List<String> seen = new ArrayList<>();
-    for (int number : timesSeen.keySet()) {
-      seen.add(Integer.toString(number));
+    Map<String, Integer> allQuantities = inventory.getAllQuantities();
+    List<Inventory.Transaction<String>> fullHistory = inventory.getFullHistory();
+
+    //Make allQuantities into String list
+    List<String> items = new ArrayList<>();
+    for (Map.Entry<String, Integer> entry : allQuantities.entrySet()) {
+      String itemEntryJson = "{\"item\":" + jsonString(entry.getKey()) 
+        + ",\"quantity\":" + entry.getValue() + "}";
+      items.add(itemEntryJson);
+    }
+
+    //Make fullHistory into String list
+    List<String> history = new ArrayList<>();
+    for (int i=0; i < fullHistory.size(); i++) {
+      Inventory.Transaction<String> t = fullHistory.get(i);
+      String transactionHistoryJson = "{\"index\":" + i
+        + ",\"item\":" + jsonString(t.item())
+        + ",\"change\":" + t.change() + "}";
+      history.add(transactionHistoryJson);
     }
 
     return "{\"status\":\"SUCCESS\",\"message\":" + jsonString(message)
-        + ",\"count\":" + count
-        + ",\"step\":" + step
-        + ",\"seen_numbers\":[" + String.join(",", seen) + "]}";
+        + ",\"items\":"+"[" + String.join(",", items) + "]"
+        + ",\"history\":"+"[" + String.join(",", history) + "]}";
   }
 
   // The value page: one value, and how many times the counter has had it.
-  private String valueJson(int value) {
-    return "{\"status\":\"SUCCESS\",\"message\":\"\""
-        + ",\"value\":" + value
-        + ",\"times_seen\":" + timesSeen.get(value) + "}";
+  private String itemJson(String item) {
+    int quantity = inventory.getItemQuantity(item);
+    int totalReceived = inventory.getTotalReceived(item);
+    int totalSold = inventory.getTotalSold(item);
+    //need the full history for indices
+    List<Inventory.Transaction<String>> fullHistory = inventory.getFullHistory();
+
+    List<String> history = new ArrayList<>();
+    //newest first
+    for (int i=fullHistory.size()-1; i >= 0; i--) {
+      Inventory.Transaction<String> t = fullHistory.get(i);
+      if (t.item().equals(item)) {
+        String transactionHistoryJson = "{\"index\":" + i
+          + ",\"item\":" + jsonString(t.item())
+          + ",\"change\":" + t.change() + "}";
+        history.add(transactionHistoryJson);
+      }
+    }
+    
+    return "{\"status\":\"SUCCESS\",\"message\":" + jsonString("")
+        + ",\"item\":" + jsonString(item)
+        + ",\"quantity\":" + quantity
+        + ",\"received\":" + totalReceived
+        + ",\"sold\":" + totalSold
+        + ",\"history\":"+"[" + String.join(",", history) + "]}";
+  }
+
+  private String transactionJson(int index) {
+    Inventory.Transaction<String> t = inventory.getTransactionByIndex(index);
+
+    int quantity = inventory.getItemQuantity(t.item());
+
+    return "{\"status\":\"SUCCESS\",\"message\":" + jsonString("")
+        + ",\"index\":" + index
+        + ",\"item\":" + jsonString(t.item())
+        + ",\"change\":" + t.change()
+        + ",\"quantity\":" + quantity + "}";
   }
 
   private static String errorJson(String message) {
@@ -213,9 +296,16 @@ public class InventoryWebApp {
 
   // Build JSON using strings, as in the demo.
   private static String jsonString(String value) {
-    return "\"" + value.replace("\\", "\\\\")
+    String str = "\"" + value.replace("\\", "\\\\")
         .replace("\"", "\\\"")
-        .replace("\n", "\\n") + "\"";
+        .replace("\n", "\\n");
+    
+    //escape all the other 'control' characters, not just escape the above
+    for (int i = 0; i < 32; i++) {
+      str = str.replace(String.valueOf((char) i), String.format("\\u%04x", i));
+    }
+
+    return str + "\"";
   }
 
   private static void sendJson(HttpExchange exchange, int status,

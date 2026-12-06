@@ -1,29 +1,58 @@
 // Find the parts of the page that this file changes.
 const messageEl = document.getElementById('message');
 
-const counterPage = document.getElementById('counter-page');
-const settingsPage = document.getElementById('settings-page');
-const valuePage = document.getElementById('value-page');
+//The three pages
+const inventoryPage = document.getElementById("inventory-page");
+const itemPage = document.getElementById("item-page");
+const transactionPage = document.getElementById("transaction-page");
 
-const settingsBtn = document.getElementById('settings-btn');
-const settingsBackBtn = document.getElementById('settings-back-btn');
-const valueBackBtn = document.getElementById('value-back-btn');
+//inventory-page
+const shipmentForm = document.getElementById("shipment-form");
+const shipmentItemInput = document.getElementById("shipment-item");
+const shipmentQuantityInput = document.getElementById("shipment-quantity");
 
-const countEl = document.getElementById('count');
-const stepEl = document.getElementById('step');
-const incrementBtn = document.getElementById('increment-btn');
-const decrementBtn = document.getElementById('decrement-btn');
-const seenNumbersEl = document.getElementById('seen-numbers');
+const purchaseForm = document.getElementById("purchase-form");
+const purchaseItemInput = document.getElementById("purchase-item");
+const purchaseQuantityInput = document.getElementById("purchase-quantity");
 
-const stepInput = document.getElementById('step-input');
-const settingsSaveBtn = document.getElementById('settings-save-btn');
+const inStockItemsEl = document.getElementById("in-stock-items");
+const inStockEmpty = document.getElementById("in-stock-empty");
 
-const valueNumberEl = document.getElementById('value-number');
-const valueTimesEl = document.getElementById('value-times');
-const gotoBtn = document.getElementById('goto-btn');
+const outOfStockItemsEl = document.getElementById("out-of-stock-items");
+const outOfStockEmpty = document.getElementById("out-of-stock-empty");
 
-// The value the value page is showing, which its button sends to the server.
-let shownValue = null;
+const historyEl = document.getElementById("history");
+const historyEmpty = document.getElementById("history-empty");
+
+//item-page
+const itemBackBtn = document.getElementById("item-back-btn");
+
+const itemNameHeader = document.getElementById("item-name");
+
+const itemQuantity = document.getElementById("item-quantity");
+const itemReceived = document.getElementById("item-received");
+const itemSold = document.getElementById("item-sold");
+
+const renameForm = document.getElementById("rename-form");
+const renameItemInput = document.getElementById("rename-item");
+
+const itemHistoryEl = document.getElementById("item-history");
+
+//transaction-page
+const transactionBackBtn = document.getElementById("transaction-back-btn");
+
+const transactionIndex = document.getElementById("transaction-index");
+const transactionDetails = document.getElementById("transaction-details");
+const transactionItemBtn = document.getElementById("transaction-item-btn");
+const transactionItemQuantity = document.getElementById("transaction-item-quantity");
+
+const correctForm = document.getElementById("correct-form");
+const correctItemInput = document.getElementById("correct-item");
+
+// The variables the page is showing
+let shownItem = null;
+let shownTransactionIndex = null;
+let shownTransactionItem = null;
 
 function showMessage(message) {
     messageEl.textContent = message || '';
@@ -32,9 +61,9 @@ function showMessage(message) {
 // The app has three pages, and exactly one is visible at a time. The hidden
 // property is what makes an element appear or disappear.
 function showOnly(page) {
-    counterPage.hidden = page !== counterPage;
-    settingsPage.hidden = page !== settingsPage;
-    valuePage.hidden = page !== valuePage;
+    inventoryPage.hidden = page !== inventoryPage;
+    itemPage.hidden = page !== itemPage;
+    transactionPage.hidden = page !== transactionPage;
 }
 
 // A button made by code, for something that is only known once the server has
@@ -66,7 +95,7 @@ async function getJson(path) {
 }
 
 // Sends the fields to path. If that fails, shows why and returns null.
-// A request that has nothing to send, such as Increment, passes {} for the fields.
+// A request that has nothing to send passes {} for the fields.
 async function postFields(path, fields) {
     let response;
     let data;
@@ -88,123 +117,238 @@ async function postFields(path, fields) {
     return data;
 }
 
-// ---- The counter page ----
+// ---- The Inventory Page ----
 
-// Draws the counter. Each value seen is a button that opens the page about that
-// value.
-function renderState(data) {
-    countEl.textContent = data.count;
-    stepEl.textContent = data.step;
+// Draws the inventory - use renderState just for the inventory page
+function renderInventoryState(data) {
+    inStockItemsEl.textContent = "";
+    outOfStockItemsEl.textContent = "";
+    historyEl.textContent = "";
 
-    const listEl = document.createElement('ul');
-    for (const number of data.seen_numbers) {
+    //get each element from the array Items (java map)
+    for (const i of data.items) {
         const itemEl = document.createElement('li');
+
         itemEl.appendChild(
-            makeButton(number, () => handleValueClick(number)));
-        listEl.appendChild(itemEl);
+            makeButton(i.item, () => handleItemClick(i.item)));
+        itemEl.append(": " + i.quantity);
+
+        if (i.quantity > 0) {
+            inStockItemsEl.appendChild(itemEl);
+        } else {
+            outOfStockItemsEl.appendChild(itemEl);
+        }
     }
-    seenNumbersEl.textContent = '';
-    seenNumbersEl.appendChild(listEl);
+
+    //get each element from the array history
+    for (const t of data.history) {
+        const transactionEl = document.createElement('li');
+        
+        let type;
+        let quantityStr;
+        if (t.change > 0) {
+            type = "Shipment";
+            quantityStr = "+" + t.change;
+        } else {
+            type = "Purchase";
+            quantityStr = t.change;
+        }
+
+        transactionEl.appendChild(
+            makeButton(type+": "+quantityStr+" "+t.item, () => handleTransactionClick(t.index)));
+        
+        historyEl.append(transactionEl);
+    }
+
+    inStockEmpty.hidden = inStockItemsEl.children.length > 0;
+    outOfStockEmpty.hidden = outOfStockItemsEl.children.length > 0;
+    historyEmpty.hidden = historyEl.children.length > 0;
 }
 
-async function showCounterPage() {
+async function showInventoryPage() {
     const data = await getJson('/api/state');
     if (!data) {
         return;
     }
-    renderState(data);
-    showOnly(counterPage);
+    renderInventoryState(data);
+    showOnly(inventoryPage);
 }
 
-// ---- The settings page ----
+// ---- The Item Page ----
 
-// The step field starts out showing the step the server has now.
-async function showSettingsPage() {
-    const data = await getJson('/api/state');
+// Draws the Item Page
+function renderItemState(data) {
+    itemNameHeader.textContent = data.item;
+    itemQuantity.textContent = data.quantity;
+    itemReceived.textContent = data.received;
+    itemSold.textContent = data.sold;
+
+    shownItem = data.item;
+    renameItemInput.value = "";
+    itemHistoryEl.textContent = "";
+
+    //data from server, newest to oldest
+    for (const t of data.history) {
+        const transactionEl = document.createElement("li");
+
+        let type;
+        let quantityStr;
+        if (t.change > 0) {
+            type = "Shipment";
+            quantityStr = "+" + t.change;
+        } else {
+            type = "Purchase";
+            quantityStr = t.change;
+        }
+
+        transactionEl.appendChild(
+            makeButton(type+": "+quantityStr+" "+t.item, () => handleTransactionClick(t.index)));
+        itemHistoryEl.append(transactionEl);
+    }
+}
+
+// Shows the Item Page
+async function showItemPage(item) {
+    const data = await getJson('/api/item?name=' + encodeURIComponent(item));
     if (!data) {
         return;
     }
-    stepInput.value = data.step;
-    showOnly(settingsPage);
+    renderItemState(data);
+    showOnly(itemPage);
 }
 
-// ---- The value page ----
+// ---- The Transaction Page ----
 
-// Which value to show is part of the URL, as a query parameter, because a GET
-// request has no body. encodeURIComponent makes any text safe to put there.
-async function showValuePage(number) {
-    const data = await getJson('/api/value?n=' + encodeURIComponent(number));
+// Draws the Transaction Page
+function renderTransactionState(data) {
+    transactionIndex.textContent = data.index;
+    transactionItemBtn.textContent = data.item;
+    transactionItemQuantity.textContent = data.quantity;
+
+    let type;
+    let quantityStr;
+    if (data.change > 0) {
+        type = "Shipment";
+        quantityStr = "+" + data.change;
+    } else {
+        type = "Purchase";
+        quantityStr = data.change;
+    }
+
+    transactionDetails.textContent = type + ": " + quantityStr + " " + data.item;
+
+    shownTransactionIndex = data.index;
+    shownTransactionItem = data.item;
+
+    correctItemInput.value = "";
+}
+
+// Shows the Transaction Page
+async function showTransactionPage(index) {
+    const data = await getJson('/api/transaction?index=' + encodeURIComponent(index));
     if (!data) {
         return;
     }
-    valueNumberEl.textContent = data.value;
-    valueTimesEl.textContent = data.times_seen;
-    shownValue = data.value;
-    showOnly(valuePage);
+    renderTransactionState(data);
+    showOnly(transactionPage);
 }
 
 // ---- What happens when the user does something ----
 
-function handleSettingsClick() {
+function handleItemClick(item) {
     showMessage('');
-    showSettingsPage();
+    showItemPage(item);
 }
 
-function handleValueClick(number) {
+function handleTransactionClick(index) {
     showMessage('');
-    showValuePage(number);
+    showTransactionPage(index);
 }
 
-// Both the settings page and the value page have a Back button, and both go back
-// to the counter page.
+// Both the item page and the transaction page have a Back button, and both go back
+// to the inventory page.
 function handleBack() {
     showMessage('');
-    showCounterPage();
+    showInventoryPage();
 }
 
-async function handleIncrement() {
-    const data = await postFields('/api/inc', {});
+async function handleShipment(event) {
+    const form = event.currentTarget;
+    //prevents default page reload
+    event.preventDefault();
+
+    const data = await postFields('/api/shipment', {
+        item: shipmentItemInput.value,
+        quantity: shipmentQuantityInput.value
+    });
     if (data) {
-        renderState(data);
+        renderInventoryState(data);
+        showMessage(data.message);
+        form.reset();
+    }
+}
+
+async function handlePurchase(event) {
+    const form = event.currentTarget;
+    //prevents default page reload
+    event.preventDefault();
+
+    const data = await postFields('/api/purchase', {
+        item: purchaseItemInput.value,
+        quantity: purchaseQuantityInput.value
+    });
+    if (data) {
+        renderInventoryState(data);
+        showMessage(data.message);
+        form.reset();
+    }
+}
+
+async function handleRename(event) {
+    //prevents default page reload
+    event.preventDefault();
+
+    //save so it does not get changed in mid way
+    const newItem = renameItemInput.value;
+    const data = await postFields('/api/rename', {
+        oldItem: shownItem,
+        newItem: newItem
+    });
+    if (data) {
+        await showItemPage(newItem);
         showMessage(data.message);
     }
 }
 
-async function handleDecrement() {
-    const data = await postFields('/api/dec', {});
+async function handleCorrect(event) {
+    //prevents default page reload
+    event.preventDefault();
+
+    const data = await postFields('/api/correct', {
+        index: shownTransactionIndex,
+        quantity: correctItemInput.value
+    });
     if (data) {
-        renderState(data);
+        await showTransactionPage(shownTransactionIndex);
         showMessage(data.message);
     }
 }
 
-// Sends the step the user typed to the server. If the server rejects it, its
-// message says why.
-async function handleSettingsSave() {
-    const data = await postFields('/api/settings', {step: stepInput.value});
-    if (data) {
-        renderState(data);
-        showMessage(data.message);
-    }
-}
-
-// Sends the value the page is showing, so the user does not have to type it.
-// When it works, the count has changed, so go back to the counter page to show it.
-async function handleGotoClick() {
-    const data = await postFields('/api/goto', {value: shownValue});
-    if (data) {
-        await showCounterPage();
-        showMessage(data.message);
-    }
+async function handleTransactionItemClick() {
+    handleItemClick(shownTransactionItem);
 }
 
 // Connect each button to the function that handles it.
-settingsBtn.addEventListener('click', handleSettingsClick);
-settingsBackBtn.addEventListener('click', handleBack);
-valueBackBtn.addEventListener('click', handleBack);
-incrementBtn.addEventListener('click', handleIncrement);
-decrementBtn.addEventListener('click', handleDecrement);
-settingsSaveBtn.addEventListener('click', handleSettingsSave);
-gotoBtn.addEventListener('click', handleGotoClick);
+// each form uses the 'submit' button for submission - makeButton is used in the functions
+shipmentForm.addEventListener('submit', handleShipment);
+purchaseForm.addEventListener('submit', handlePurchase);
+renameForm.addEventListener('submit', handleRename);
+correctForm.addEventListener('submit', handleCorrect);
 
-showCounterPage();
+//for buttons
+itemBackBtn.addEventListener('click', handleBack);
+transactionBackBtn.addEventListener('click', handleBack);
+transactionItemBtn.addEventListener('click', handleTransactionItemClick);
+
+//at start
+showInventoryPage();

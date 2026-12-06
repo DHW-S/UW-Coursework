@@ -179,7 +179,7 @@ public class InventoryImpl<T> implements Inventory<T> {
     if (newItem == null) throw new IllegalArgumentException("newItem must be non-null!");
     
     //throw if oldItem doesn't exist
-    if (!totalPurchased.containsKey(oldItem)) throw new NoSuchElementException();
+    if (!totalPurchased.containsKey(oldItem)) throw new NoSuchElementException("Old Item doesn't exist in inventory!");
 
     //unchanged if both are equal
     if (!oldItem.equals(newItem)) {

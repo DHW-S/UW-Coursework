@@ -2,52 +2,94 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Counter</title>
+    <title>Inventory</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <h1>Counter</h1>
+    <h1>Inventory</h1>
 
     <p id="message"></p>
 
-    <!-- The app has three pages, and exactly one is visible at a time. The
-         counter page leads to the settings page, and each value in "Values Seen"
-         leads to the value page. Each of those has a Back button. index.js does
-         the switching. -->
-    <div id="counter-page">
-        <div>
-            <button id="settings-btn">Settings</button>
-        </div>
+    <!-- The app has three pages, and exactly one is visible at a time.
+      Each of those has a Back button. index.js does the switching. -->
+    <div id="inventory-page">
+        <h2>Record Shipment</h2>
+        <form id="shipment-form">
+            <label>
+                Item: <input id="shipment-item" name="item">
+            </label>
+            <label>
+                Quantity: <input id="shipment-quantity" name="quantity">
+            </label>
+            <button type="submit">Confirm</button>
+        </form>
 
-        <p>Count: <span id="count">0</span></p>
+        <h2>Record Purchase</h2>
+        <form id="purchase-form">
+            <label>
+                Item: <input id="purchase-item" name="item">
+            </label>
+            <label>
+                Quantity: <input id="purchase-quantity" name="quantity">
+            </label>
+            <button type="submit">Confirm</button>
+        </form>
 
-        <div>
-            <button id="increment-btn">Increment</button>
-            <button id="decrement-btn">Decrement</button>
-        </div>
-        <p>Each press changes the count by <span id="step">1</span>.</p>
+        <h2>In Stock</h2>
+        <p id="in-stock-empty">No items currently in stock.</p>
+        <ul id="in-stock-items"></ul>
 
-        <h2>Values Seen</h2>
-        <div id="seen-numbers"></div>
+        <h2>Out of Stock</h2>
+        <p id="out-of-stock-empty">No out-of-stock items.</p>
+        <ul id="out-of-stock-items"></ul>
+
+        <h2>Transaction History</h2>
+        <p id="history-empty">No Transactions yet.</p>
+        <ul id="history"></ul>
     </div>
 
-    <div id="settings-page" hidden>
-        <button id="settings-back-btn">Back</button>
+    <div id="item-page" hidden>
+        <button id="item-back-btn">Back to Inventory</button>
 
-        <h2>Settings</h2>
-        <div id="settings-controls">
-            <label>Step: <input id="step-input" name="step"></label>
-            <button id="settings-save-btn">Save</button>
-        </div>
+        <h2 id="item-name"></h2>
+
+        <p>Current Quantity:<span id="item-quantity"></span></p>
+        <p>Total Received:<span id="item-received"></span></p>
+        <p>Total Sold:<span id="item-sold"></span></p>
+
+        <h2>Rename Item</h2>
+        <form id="rename-form">
+            <label>
+                New Name: <input id="rename-item" name="newItem">
+            </label>
+            <button type="submit">Rename</button>
+        </form>
+
+        <h2>Item History (newest first)</h2>
+        <ul id="item-history"></ul>
     </div>
 
-    <div id="value-page" hidden>
-        <button id="value-back-btn">Back</button>
+    <div id="transaction-page" hidden>
+        <button id="transaction-back-btn">Back to Inventory</button>
 
-        <h2>The value <span id="value-number"></span></h2>
-        <p>The count has been this value <span id="value-times"></span> time(s).</p>
+        <h2>Transaction <span id="transaction-index"></span></h2>
+        <p id="transaction-details"></p>
+        <p>
+            Item: <button id="transaction-item-btn"></button>
+            (current quantity: <span id="transaction-item-quantity"></span>)
+        </p>
 
-        <button id="goto-btn">Set the count to this value</button>
+        <h2>Correct Amount</h2>
+        <form id="correct-form">
+            <label>
+                Units: <input id="correct-item" name="quantity">
+            </label>
+            <button type="submit">Correct</button>
+        </form>
+
+        <p>
+            Correcting a transaction changes only its amount, not whether it is a shipment or a purchase.
+        </p>
     </div>
 
     <script src="/index.js"></script>
