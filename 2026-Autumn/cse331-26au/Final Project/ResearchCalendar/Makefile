@@ -4,32 +4,29 @@ else
     SEP := :
 endif
 
-SOURCES := $(wildcard inventory/*.java)
+SOURCES := $(wildcard calendar/*.java)
 
-# Files you should upload to Gradescope (everything except the spec).
 SUBMISSION_FILES := \
-    inventory/InventoryImpl.java \
-    inventory/InventorySpecTest.java \
-    inventory/InventoryImplTest.java \
-    inventory/InventoryWebApp.java \
-    $(wildcard static/*)
+    Makefile \
+    README.md \
+    $(wildcard calendar/*.java) \
+    $(wildcard static/*) \
+    $(wildcard lib/*.jar)
 
 .PHONY: compile run test clean submission
 
 compile:
-	javac -d . -cp "lib/*$(SEP)." $(SOURCES)
+	javac --release 17 -d . -cp "lib/*$(SEP)." $(SOURCES)
 
 run: compile
-	java -cp "lib/*$(SEP)." inventory.InventoryWebApp
+	java -cp "lib/*$(SEP)." calendar.CalendarWebApp
 
 test: compile
-	java -cp "lib/*$(SEP)." org.junit.platform.console.ConsoleLauncher execute --scan-classpath --classpath .
+	java -cp "lib/*$(SEP)." org.junit.platform.console.ConsoleLauncher execute --scan-classpath --classpath . --include-package calendar
 
 clean:
-	rm -rf inventory/*.class submission.zip
+	rm -f calendar/*.class submission.zip
 
-# Bundle the files listed above into submission.zip for upload to Gradescope.
 submission:
 	rm -f submission.zip
 	zip submission.zip $(SUBMISSION_FILES)
-

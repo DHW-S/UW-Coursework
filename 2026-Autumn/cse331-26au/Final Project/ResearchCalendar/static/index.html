@@ -2,95 +2,183 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Inventory</title>
+    <title>UW Research Calendar</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <h1>Inventory</h1>
+    <header class="app-header">
+        <p class="eyebrow">RESEARCH PLANNER</p>
+    <h1>UW Research Calendar</h1>
+        <p class="app-subtitle">A little space for your next big idea.</p>
+        <a class="research-shortcut" href="#research-preview">Browse UW research events</a>
+        <p id="today-label" class="header-date"></p>
+    </header>
 
     <p id="message"></p>
 
-    <!-- The app has three pages, and exactly one is visible at a time.
-      Each of those has a Back button. index.js does the switching. -->
-    <div id="inventory-page">
-        <h2>Record Shipment</h2>
-        <form id="shipment-form">
-            <label>
-                Item: <input id="shipment-item" name="item">
-            </label>
-            <label>
-                Quantity: <input id="shipment-quantity" name="quantity">
-            </label>
-            <button type="submit">Confirm</button>
-        </form>
+    <main class="workspace">
+    <section class="filters-panel">
+    <form id="filters-form">
+        <fieldset>
+            <legend>Filter Entries</legend>
 
-        <h2>Record Purchase</h2>
-        <form id="purchase-form">
-            <label>
-                Item: <input id="purchase-item" name="item">
-            </label>
-            <label>
-                Quantity: <input id="purchase-quantity" name="quantity">
-            </label>
-            <button type="submit">Confirm</button>
-        </form>
+            <div id="category-filters">
+                <label>
+                    <input type="checkbox" value="Event" checked>
+                    Event
+                </label>
+                <label>
+                    <input type="checkbox" value="Deadline" checked>
+                    Deadline
+                </label>
+                <label>
+                    <input type="checkbox" value="Lab" checked>
+                    Lab
+                </label>
+                <label>
+                    <input type="checkbox" value="Personal" checked>
+                    Personal
+                </label>
+            </div>
 
-        <h2>In Stock</h2>
-        <p id="in-stock-empty">No items currently in stock.</p>
-        <ul id="in-stock-items"></ul>
+            <p>
+                <label>
+                    Keyword: <input id="filter-input" name="filter">
+                </label>
+            </p>
 
-        <h2>Out of Stock</h2>
-        <p id="out-of-stock-empty">No out-of-stock items.</p>
-        <ul id="out-of-stock-items"></ul>
+            <p>
+                <label>
+                    From: <input id="start-date" name="startDate" type="date" required>
+                </label>
+                <label>
+                    To: <input id="end-date" name="endDate" type="date" required>
+                </label>
+            </p>
 
-        <h2>Transaction History</h2>
-        <p id="history-empty">No Transactions yet.</p>
-        <ul id="history"></ul>
+            <div class="filter-actions">
+            <button type="submit">Apply Filters</button>
+                <button id="reset-filters-btn" type="button">Reset Filters</button>
+            </div>
+        </fieldset>
+    </form>
+
+    </section>
+
+    <section class="calendar-panel">
+    <div class="calendar-heading">
+    <h2 id="month-label"></h2>
+
+    <p>
+        <button id="previous-month-btn" type="button">Previous Month</button>
+        <button id="next-month-btn" type="button">Next Month</button>
+        <button id="today-btn" type="button">Today</button>
+    </p>
+
+    </div>
+    <p>Click a date to view its entries.</p>
+    <div class="calendar-key"><span class="today-key"></span> Today <span class="selected-key"></span> Selected date</div>
+
+    <div class="calendar-scroll">
+    <table>
+        <thead>
+            <tr>
+                <th>Sun</th>
+                <th>Mon</th>
+                <th>Tue</th>
+                <th>Wed</th>
+                <th>Thu</th>
+                <th>Fri</th>
+                <th>Sat</th>
+            </tr>
+        </thead>
+        <tbody id="calendar-days"></tbody>
+    </table>
     </div>
 
-    <div id="item-page" hidden>
-        <button id="item-back-btn">Back to Inventory</button>
+    </section>
 
-        <h2 id="item-name"></h2>
+    <section class="editor-panel">
+    <h2 id="entry-form-heading">Add Entry</h2>
 
-        <p>Current Quantity:<span id="item-quantity"></span></p>
-        <p>Total Received:<span id="item-received"></span></p>
-        <p>Total Sold:<span id="item-sold"></span></p>
+    <form id="entry-form">
+        <fieldset>
+            <legend>Entry Details</legend>
 
-        <h2>Rename Item</h2>
-        <form id="rename-form">
-            <label>
-                New Name: <input id="rename-item" name="newItem">
-            </label>
-            <button type="submit">Rename</button>
+            <p>
+                <label>
+                    Title: <input id="entry-title" name="title" required>
+                </label>
+            </p>
+
+            <p>
+                <label>
+                    Date: <input id="entry-date" name="date" type="date" required>
+                </label>
+            </p>
+
+            <p>
+                <label>
+                    Start Time: <input id="entry-start-time" name="startTime" type="time" step="60" required>
+                </label>
+                <label>
+                    End Time: <input id="entry-end-time" name="endTime" type="time" step="60" required>
+                </label>
+            </p>
+
+            <p>
+                <label>
+                    Type:
+                    <select id="entry-type" name="type">
+                        <option value="Event">Event</option>
+                        <option value="Deadline">Deadline</option>
+                        <option value="Lab">Lab</option>
+                        <option value="Personal">Personal</option>
+                    </select>
+                </label>
+            </p>
+
+            <p>
+                <label>
+                    Notes:
+                    <textarea id="entry-notes" name="notes" rows="3" cols="40"></textarea>
+                </label>
+            </p>
+
+            <button id="save-entry-btn" type="submit">Add Entry</button>
+            <button id="cancel-edit-btn" type="button" hidden>Cancel Edit</button>
+        </fieldset>
+    </form>
+
+    </section>
+
+    <section class="agenda-panel">
+    <h2>Entries in Selected Date Range</h2>
+
+    <p id="entries-empty">No matching entries.</p>
+    <ul id="entries"></ul>
+    </section>
+
+    <section id="research-preview" class="research-panel">
+        <div class="research-heading">
+            <div>
+                <h2>Discover research events</h2>
+                <p>Find information sessions, workshops, and symposium events from UW.</p>
+            </div>
+            <button id="load-opportunities-btn" type="button">Load Preview</button>
+        </div>
+        <p class="research-source"><a href="https://www.washington.edu/undergradresearch/events/" target="_blank" rel="noopener noreferrer">UW Office of Undergraduate Research</a> &middot; Pacific Time</p>
+        <p id="opportunity-status">Load the public calendar, then choose which items to add. Only individual, single-day dated events are shown.</p>
+        <form id="opportunities-form" hidden>
+            <ul id="opportunities-list"></ul>
+            <div class="opportunity-actions">
+                <button id="import-selected-btn" type="submit" disabled>Import Selected</button>
+            </div>
         </form>
+    </section>
 
-        <h2>Item History (newest first)</h2>
-        <ul id="item-history"></ul>
-    </div>
-
-    <div id="transaction-page" hidden>
-        <button id="transaction-back-btn">Back to Inventory</button>
-
-        <h2>Transaction <span id="transaction-index"></span></h2>
-        <p id="transaction-details"></p>
-        <p>
-            Item: <button id="transaction-item-btn"></button>
-            (current quantity: <span id="transaction-item-quantity"></span>)
-        </p>
-
-        <h2>Correct Amount</h2>
-        <form id="correct-form">
-            <label>
-                Units: <input id="correct-item" name="quantity">
-            </label>
-            <button type="submit">Correct</button>
-        </form>
-
-        <p>
-            Correcting a transaction changes only its amount, not whether it is a shipment or a purchase.
-        </p>
-    </div>
+    </main>
 
     <script src="/index.js"></script>
 </body>
